@@ -61,6 +61,12 @@ int padoc_kineto_session_finish(
 // Implemented in logger.cc: registers the `padoc://` protocol with Kineto.
 void padoc_kineto_register_logger(void);
 
+// Implemented in op_counter.cc: counts framework operations process-wide
+// while started. The count never resets; callers take differences.
+void padoc_kineto_op_counter_start(void);
+void padoc_kineto_op_counter_stop(void);
+uint64_t padoc_kineto_op_counter_read(void);
+
 #ifdef __cplusplus
 }
 #endif

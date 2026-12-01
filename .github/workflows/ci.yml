@@ -50,3 +50,5 @@ jobs:
         working-directory: kineto
       - run: python tests/check_equivalence.py --padoc ../target/release/padoc
         working-directory: kineto
+      - run: python tests/check_windowed.py --padoc ../target/release/padoc
+        working-directory: kineto

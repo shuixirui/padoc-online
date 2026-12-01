@@ -10,6 +10,8 @@ All notable user-facing changes will be documented here.
   without first decoding a whole trace.
 - Kineto logger plugin (`kineto/`) that writes artifacts directly from
   `torch.profiler` through a `padoc://` output protocol.
+- `padoc_kineto.WindowedProfiler`, which bounds profiler memory on long runs
+  by rotating to a new artifact once a window holds a set number of events.
 
 ## [0.1.0] - 2026-07-28
 

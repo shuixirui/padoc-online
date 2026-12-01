@@ -9,11 +9,13 @@
 use std::ffi::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 
 use padoc::online::{OnlineCompressor, OnlineEvent};
 
 static ZSTD_LEVEL: AtomicI32 = AtomicI32::new(3);
+/// Stream events in the artifact most recently written by this process.
+static LAST_EVENT_COUNT: AtomicU64 = AtomicU64::new(0);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -134,10 +136,13 @@ impl PadocSession {
         if let Some(error) = self.error.take() {
             return Err(error);
         }
+        let events = compressor.event_count() as u64;
         let compressed = compressor.finish().map_err(|e| e.to_string())?;
         compressed
             .write_to_path(&self.output, ZSTD_LEVEL.load(Ordering::Relaxed))
-            .map_err(|e| format!("write {}: {e}", self.output.display()))
+            .map_err(|e| format!("write {}: {e}", self.output.display()))?;
+        LAST_EVENT_COUNT.store(events, Ordering::Relaxed);
+        Ok(())
     }
 }
 
@@ -258,6 +263,30 @@ pub unsafe extern "C" fn padoc_kineto_session_finish(
 
 extern "C" {
     fn padoc_kineto_register_logger();
+    fn padoc_kineto_op_counter_start();
+    fn padoc_kineto_op_counter_stop();
+    fn padoc_kineto_op_counter_read() -> u64;
+}
+
+/// Start counting framework operations process-wide. Idempotent.
+#[no_mangle]
+pub extern "C" fn padoc_kineto_ops_start() {
+    // SAFETY: the C++ side serializes registration of its callback.
+    unsafe { padoc_kineto_op_counter_start() }
+}
+
+/// Stop counting framework operations. Idempotent.
+#[no_mangle]
+pub extern "C" fn padoc_kineto_ops_stop() {
+    // SAFETY: as for `padoc_kineto_ops_start`.
+    unsafe { padoc_kineto_op_counter_stop() }
+}
+
+/// Operations counted so far. Never resets; take differences.
+#[no_mangle]
+pub extern "C" fn padoc_kineto_ops_read() -> u64 {
+    // SAFETY: reads an atomic.
+    unsafe { padoc_kineto_op_counter_read() }
 }
 
 /// Register the `padoc://` protocol with the Kineto instance in this process.
@@ -271,4 +300,10 @@ pub extern "C" fn padoc_kineto_register() {
 #[no_mangle]
 pub extern "C" fn padoc_kineto_set_zstd_level(level: i32) {
     ZSTD_LEVEL.store(level.clamp(-7, 22), Ordering::Relaxed);
+}
+
+/// Stream events in the artifact most recently written by this process.
+#[no_mangle]
+pub extern "C" fn padoc_kineto_last_event_count() -> u64 {
+    LAST_EVENT_COUNT.load(Ordering::Relaxed)
 }

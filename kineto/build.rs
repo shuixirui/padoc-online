@@ -33,6 +33,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=PADOC_TORCH_DIR");
     println!("cargo:rerun-if-env-changed=PADOC_PYTHON");
     println!("cargo:rerun-if-changed=src/logger.cc");
+    println!("cargo:rerun-if-changed=src/op_counter.cc");
     println!("cargo:rerun-if-changed=src/padoc_kineto.h");
 
     let torch = torch_dir();
@@ -49,6 +50,7 @@ fn main() {
         .cpp(true)
         .std("c++20")
         .file("src/logger.cc")
+        .file("src/op_counter.cc")
         .include(include.join("kineto"))
         .include(&include)
         .define("KINETO_NAMESPACE", "libkineto")
