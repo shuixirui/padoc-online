@@ -93,7 +93,7 @@ pub fn generate_trace(spec: &SyntheticTraceSpec) -> Trace {
                 let mut args = AHashMap::new();
                 args.insert(
                     "Process Group Name".to_string(),
-                    serde_json::json!(format!("tp_group")),
+                    serde_json::json!("tp_group"),
                 );
                 comm_events.push(Event {
                     name: "nccl:all_reduce".to_string(),
