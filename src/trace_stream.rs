@@ -117,80 +117,94 @@ struct ParserState {
 
 impl ParserState {
     fn absorb(&mut self, raw: RawEvent) {
-        let phase_byte = raw
-            .ph
-            .as_ref()
-            .and_then(|s| s.as_bytes().first().copied())
-            .unwrap_or(b'X');
-        let phase = Phase(phase_byte);
-        let name = raw.name.unwrap_or_default();
-
-        if phase == Phase::METADATA {
-            self.metadata.push(MetadataEvent {
-                name,
-                pid: raw.pid.unwrap_or(0),
-                tid: raw.tid.unwrap_or_else(|| "0".to_string()),
-                args: raw.args.map(serde_json::Value::Object),
-            });
-            return;
-        }
-
-        let pid = raw.pid.unwrap_or(0);
-        let raw_tid = raw.tid.unwrap_or_else(|| "0".to_string());
-        let cat = raw.cat;
-
-        let stream_id = raw.args.as_ref().and_then(|m| {
-            m.get("stream").and_then(|v| {
-                v.as_i64()
-                    .map(|n| n.to_string())
-                    .or_else(|| v.as_str().map(str::to_owned))
-            })
-        });
-
-        let tid = if let Some(stream) = stream_id {
-            format!("stream {}", stream)
-        } else if cat.as_deref() == Some("gpu_user_annotation") {
-            format!("stream {}", raw_tid)
-        } else {
-            raw_tid
-        };
-
-        let ts = raw.ts.unwrap_or(0);
-        if ts < self.min_ts {
-            self.min_ts = ts;
-        }
-
-        let args = raw.args.map(|m| {
-            let mut out = AHashMap::with_capacity(m.len());
-            for (k, v) in m {
-                out.insert(k, v);
+        match normalize_raw_event(raw) {
+            Normalized::Metadata(metadata) => self.metadata.push(metadata),
+            Normalized::Event(event) => {
+                if event.ts < self.min_ts {
+                    self.min_ts = event.ts;
+                }
+                self.streams
+                    .entry(event.pid)
+                    .or_default()
+                    .entry(event.tid.clone())
+                    .or_default()
+                    .entry(event.ph)
+                    .or_default()
+                    .push(event);
             }
-            out
-        });
-
-        let event = Event {
-            name,
-            ts,
-            dur: raw.dur,
-            cat,
-            ph: phase,
-            pid,
-            tid: tid.clone(),
-            args,
-            id: raw.id,
-            bp: raw.bp,
-            s: raw.s,
-        };
-
-        self.streams
-            .entry(pid)
-            .or_default()
-            .entry(tid)
-            .or_default()
-            .entry(phase)
-            .or_default()
-            .push(event);
+        }
     }
+}
+
+/// One decoded input record after PADOC's Chrome trace normalization.
+pub(crate) enum Normalized {
+    Metadata(MetadataEvent),
+    /// A stream event whose `ts` is still absolute.
+    Event(Event),
+}
+
+/// Apply the Chrome trace conventions shared by file and online ingest:
+/// metadata records leave the event streams, and GPU events move to a
+/// `"stream <id>"` thread coordinate.
+pub(crate) fn normalize_raw_event(raw: RawEvent) -> Normalized {
+    let phase_byte = raw
+        .ph
+        .as_ref()
+        .and_then(|s| s.as_bytes().first().copied())
+        .unwrap_or(b'X');
+    let phase = Phase(phase_byte);
+    let name = raw.name.unwrap_or_default();
+
+    if phase == Phase::METADATA {
+        return Normalized::Metadata(MetadataEvent {
+            name,
+            pid: raw.pid.unwrap_or(0),
+            tid: raw.tid.unwrap_or_else(|| "0".to_string()),
+            args: raw.args.map(serde_json::Value::Object),
+        });
+    }
+
+    let pid = raw.pid.unwrap_or(0);
+    let raw_tid = raw.tid.unwrap_or_else(|| "0".to_string());
+    let cat = raw.cat;
+
+    let stream_id = raw.args.as_ref().and_then(|m| {
+        m.get("stream").and_then(|v| {
+            v.as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| v.as_str().map(str::to_owned))
+        })
+    });
+
+    let tid = if let Some(stream) = stream_id {
+        format!("stream {}", stream)
+    } else if cat.as_deref() == Some("gpu_user_annotation") {
+        format!("stream {}", raw_tid)
+    } else {
+        raw_tid
+    };
+
+    let args = raw.args.map(|m| {
+        let mut out = AHashMap::with_capacity(m.len());
+        for (k, v) in m {
+            out.insert(k, v);
+        }
+        out
+    });
+
+    Normalized::Event(Event {
+        name,
+        ts: raw.ts.unwrap_or(0),
+        dur: raw.dur,
+        cat,
+        ph: phase,
+        pid,
+        tid,
+        args,
+        id: raw.id,
+        bp: raw.bp,
+        s: raw.s,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -283,33 +297,33 @@ impl<'de> Visitor<'de> for TraceEventsSeqVisitor<'_> {
 // ---------------------------------------------------------------------------
 
 #[derive(Deserialize)]
-struct RawEvent {
+pub(crate) struct RawEvent {
     #[serde(default)]
-    name: Option<String>,
+    pub(crate) name: Option<String>,
     #[serde(default)]
-    ph: Option<String>,
+    pub(crate) ph: Option<String>,
     /// Chrome traces emitted by some profilers (notably Kineto + ROCm) write
     /// `ts` and `dur` as floating-point microseconds, even though the spec
     /// says integer.  Round to i64 here to match the legacy `.as_i64()`
     /// path which silently truncated.
     #[serde(default, deserialize_with = "deserialize_lossy_i64")]
-    ts: Option<i64>,
+    pub(crate) ts: Option<i64>,
     #[serde(default, deserialize_with = "deserialize_lossy_i64")]
-    dur: Option<i64>,
+    pub(crate) dur: Option<i64>,
     #[serde(default)]
-    cat: Option<String>,
+    pub(crate) cat: Option<String>,
     #[serde(default, deserialize_with = "deserialize_lossy_i64")]
-    pid: Option<i64>,
+    pub(crate) pid: Option<i64>,
     #[serde(default, deserialize_with = "deserialize_tid")]
-    tid: Option<String>,
+    pub(crate) tid: Option<String>,
     #[serde(default)]
-    args: Option<serde_json::Map<String, serde_json::Value>>,
+    pub(crate) args: Option<serde_json::Map<String, serde_json::Value>>,
     #[serde(default, deserialize_with = "deserialize_lossy_i64")]
-    id: Option<i64>,
+    pub(crate) id: Option<i64>,
     #[serde(default)]
-    bp: Option<String>,
+    pub(crate) bp: Option<String>,
     #[serde(default)]
-    s: Option<String>,
+    pub(crate) s: Option<String>,
 }
 
 fn deserialize_lossy_i64<'de, D: de::Deserializer<'de>>(

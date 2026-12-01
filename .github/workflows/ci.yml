@@ -24,3 +24,29 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cargo package --offline
+
+  kineto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            kineto
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: cargo build --release
+      - run: cargo fmt --check
+        working-directory: kineto
+      - run: cargo clippy --release -- -D warnings
+        working-directory: kineto
+      - run: cargo build --release
+        working-directory: kineto
+      - run: python tests/check_equivalence.py --padoc ../target/release/padoc
+        working-directory: kineto

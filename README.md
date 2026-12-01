@@ -58,6 +58,17 @@ padoc list
 padoc analyze trace.padoc --task operator_hotspot
 ```
 
+## Direct export from torch.profiler
+
+The [Kineto logger plugin](kineto/README.md) writes an artifact straight from
+a finished `torch.profiler` profile, skipping the Chrome trace JSON file:
+
+```python
+padoc_kineto.export_padoc(prof, "run.padoc")
+```
+
+It is built separately because it needs a PyTorch install.
+
 ## Supported data and artifacts
 
 PADOC accepts Chrome trace JSON and gzip-compressed `.json.gz` inputs with a

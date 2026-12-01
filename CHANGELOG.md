@@ -4,6 +4,13 @@ All notable user-facing changes will be documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Experimental `padoc::online` API for compressing events as they are pushed,
+  without first decoding a whole trace.
+- Kineto logger plugin (`kineto/`) that writes artifacts directly from
+  `torch.profiler` through a `padoc://` output protocol.
+
 ## [0.1.0] - 2026-07-28
 
 ### Added

@@ -1,4 +1,6 @@
 /target
+/kineto/target
+__pycache__/
 *.bin
 *.log
 *.padoc

@@ -1,0 +1,21 @@
+[package]
+name = "padoc-kineto"
+version = "0.1.0"
+edition = "2021"
+description = "Kineto output logger that writes PADOC artifacts from torch.profiler"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "padoc_kineto"
+crate-type = ["cdylib"]
+
+[dependencies]
+padoc = { path = ".." }
+serde_json = "1"
+
+[build-dependencies]
+cc = "1"
+
+# Built on its own: it needs a PyTorch install, which the core crate does not.
+[workspace]

@@ -21,6 +21,7 @@ pub mod analysis;
 pub mod compressor;
 pub mod event;
 pub mod node;
+pub mod online;
 pub mod slp;
 #[doc(hidden)]
 pub mod synthetic;

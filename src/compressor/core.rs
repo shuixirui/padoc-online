@@ -130,7 +130,7 @@ impl TemplateCompressor {
     /// hundreds of thousands of instances — sequentially that's a ~30 s
     /// tail at the end of the merge phase, which becomes ~1 s with the
     /// thread pool active.
-    fn finalize_templates(&mut self) {
+    pub(crate) fn finalize_templates(&mut self) {
         use rayon::prelude::*;
         let config = &self.config;
         self.templates.par_iter_mut().for_each(|tmpl| match tmpl {

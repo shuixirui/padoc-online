@@ -211,6 +211,15 @@ impl NumColumn {
         }
     }
 
+    /// Subtract `offset` from every value, keeping the build-path `I64` form.
+    pub(crate) fn subtract_offset(&mut self, offset: i64) {
+        if offset == 0 || self.is_empty() {
+            return;
+        }
+        let values: Vec<i64> = self.iter_i64().map(|v| v - offset).collect();
+        *self = NumColumn::I64(values);
+    }
+
     /// Compact: detect constant; otherwise downcast to `i32` if safe.
     pub fn compact(&mut self) {
         let n = self.len();
